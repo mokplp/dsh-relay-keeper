@@ -1,0 +1,7 @@
+url: https://github.com/mokplp/dsh-relay-keeper
+name: mokplp/dsh-relay-keeper
+category: usage
+icon: https://raw.githubusercontent.com/mokplp/dsh-relay-keeper/main/assets/icon-180.png
+description:
+  en: Manages multiple AI relay sites in DeepSeek Harness with panel auto-detection (New API and Sub2API verified, seven more panels in progress), a balance capsule, quota windows, check-in status and a local token ledger, at zero inference-token cost.
+  zh: 在 DeepSeek Harness 里管理多个 AI 中转站，自动识别面板类型（New API 与 Sub2API 已真实验证，其余七种验证中），带余额胶囊、额度窗口、签到状态与本地 Token 记账，插件本身零 token 消耗。

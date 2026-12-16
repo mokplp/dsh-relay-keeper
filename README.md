@@ -28,8 +28,22 @@ AnyRouter、VoAPI、Super-API，及自研面板兜底（家族兼容标注，不
 
 ## 安装（内部开发版）
 
+仓库地址：https://github.com/mokplp/dsh-relay-keeper
+
+从 GitHub 安装（把 `<profile>` 换成你实际在用的 profile 名，不要
+默认假设是 `web`；dsh 版本需 ≥ 0.3.0-rc.2）：
+
 ```sh
-dsh plugin --profile web add ./dsh-relay-keeper-0.1.0.tgz
+dsh plugin --profile <profile> add https://github.com/mokplp/dsh-relay-keeper.git
+```
+
+不要用 `npm install` 直接装。出现 cordis/schemastery 的 peer 依赖
+警告是已知的，不影响加载。以后更新到最新版，再跑一遍上面这条即可。
+
+也可以用本地安装包离线装：
+
+```sh
+dsh plugin --profile <profile> add ./dsh-relay-keeper-0.1.0.tgz
 ```
 
 重启 dsh 后在设置里打开「中转站管家」，粘贴站点网址识别后保存；
