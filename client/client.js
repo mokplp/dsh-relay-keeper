@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       manualPanel: '手动改判面板', autoPanel: '自动识别结果',
       capsule: '显示余额胶囊', apiKey: '推理 Key（可空，存 dsh 凭据库）',
       keySaved: 'Key 已存凭据库', keyNone: '未存 Key', saveKey: '存 Key', clearKey: '清除',
-      sessionUsage: '本会话', matched: '当前模型所在站',
+      sessionUsage: '本会话', matched: '当前模型所在站', monthTokens: '本月 Token', trend14: '近 14 天趋势', bySite: '按站点', budget: '本月 Token 预算', budgetPh: '预算（Token，空=不限）', daysLeft: '约可撑', days: '天', importTitle: '导入 All API Hub 备份', importHint: '选择备份 JSON 或粘贴内容，导入前预览，密钥只进凭据库', importPreview: '预览导入', importConfirm: '确认导入所选', importPassword: '加密备份密码（如有）', accountToken: '系统访问令牌', accountUserId: '用户 ID', saveAccount: '存账号令牌', accountSaved: '账号已连接', loginTitle: '账号密码登录（密码不保存）', username: '用户名/邮箱', password: '密码', login: '登录并保存会话', clearAccount: '断开账号', announcements: '公告', alertSites: '告警站点',
     } : {
       nav: 'Relay Keeper', title: 'Relay Keeper', sub: 'Panel auto-detection · balances · token ledger',
       add: 'Add site', urlPh: 'Paste any URL: panel / login / usage / inference',
@@ -60,7 +60,7 @@ window.__ModuleLoader__.load({
       manualPanel: 'Override panel', autoPanel: 'Auto-detected',
       capsule: 'Show balance capsule', apiKey: 'Inference key (optional, stored in dsh credentials)',
       keySaved: 'Key stored', keyNone: 'No key stored', saveKey: 'Save key', clearKey: 'Clear',
-      sessionUsage: 'This session', matched: 'Current model site',
+      sessionUsage: 'This session', matched: 'Current model site', monthTokens: 'Tokens this month', trend14: 'Last 14 days', bySite: 'By site', budget: 'Monthly token budget', budgetPh: 'Budget (tokens, empty = none)', daysLeft: '~', days: 'days left', importTitle: 'Import All API Hub backup', importHint: 'Pick the backup JSON or paste it; preview first, secrets go to the credential store', importPreview: 'Preview import', importConfirm: 'Import selected', importPassword: 'Backup password (if encrypted)', accountToken: 'System access token', accountUserId: 'User ID', saveAccount: 'Save account token', accountSaved: 'Account connected', loginTitle: 'Password login (password never stored)', username: 'Username / email', password: 'Password', login: 'Log in & save session', clearAccount: 'Disconnect account', announcements: 'Announcements', alertSites: 'Sites needing attention',
     }
 
     const api = (path, init = {}) => fetch(path, {
@@ -322,10 +322,194 @@ window.__ModuleLoader__.load({
       }, t.clearKey) : null)
     }
 
+
+    function Sparkline({ points }) {
+      const pts = (points ?? []).filter((x) => Number.isFinite(x.amount))
+      if (pts.length < 2) return null
+      const vals = pts.map((x) => x.amount)
+      const min = Math.min(...vals); const max = Math.max(...vals)
+      const span = max - min || 1
+      const coords = pts.map((x, i) =>
+        `${(i / (pts.length - 1)) * 100},${26 - ((x.amount - min) / span) * 22}`).join(' ')
+      return h('svg', { viewBox: '0 0 100 30', style: { width: '100%', height: 30, display: 'block' }, preserveAspectRatio: 'none' },
+        h('polyline', { points: coords, fill: 'none', stroke: '#0dbd7a', strokeWidth: 2 }))
+    }
+
+    function AccountRow({ site }) {
+      const [open, setOpen] = React.useState(false)
+      const [token, setToken] = React.useState('')
+      const [userId, setUserId] = React.useState(site.accountUserId ?? '')
+      const [username, setUsername] = React.useState('')
+      const [password, setPassword] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState('')
+      const post = (path, body) => {
+        setBusy(true); setError('')
+        api(path, { method: 'POST', body: JSON.stringify(body) })
+          .then((next) => { state = next; emit(); setToken(''); setPassword('') })
+          .catch((err) => setError(err.message)).finally(() => setBusy(false))
+      }
+      return h('div', { style: { marginTop: 10 }, onClick: (e) => e.stopPropagation() },
+        h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+          h('span', { style: { fontSize: 13, color: site.hasAccountCredential ? '#0a4d32' : '#93a69a' } },
+            site.hasAccountCredential ? `✓ ${t.accountSaved}${site.username ? ` · ${site.username}` : ''}` : t.accountToken),
+          h('button', { style: { ...btnGhost, padding: '4px 12px', fontSize: 13 }, onClick: () => setOpen(!open) },
+            open ? '▾' : '▸'),
+          site.hasAccountCredential ? h('button', {
+            style: { ...btnGhost, padding: '4px 12px', fontSize: 13 }, disabled: busy,
+            onClick: () => post('/dsh-relay-keeper/account', { id: site.id, clear: true }),
+          }, t.clearAccount) : null),
+        open ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 } },
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+            h('input', { type: 'password', autoComplete: 'off', value: token, placeholder: t.accountToken,
+              style: { ...inputStyle, padding: '7px 12px', fontSize: 13, flex: 2 },
+              onChange: (e) => setToken(e.target.value) }),
+            h('input', { value: userId, placeholder: t.accountUserId,
+              style: { ...inputStyle, padding: '7px 12px', fontSize: 13, flex: 1 },
+              onChange: (e) => setUserId(e.target.value) }),
+            h('button', { style: { ...btnGhost, padding: '7px 14px', fontSize: 13 }, disabled: busy || !token.trim(),
+              onClick: () => post('/dsh-relay-keeper/account', { id: site.id, token, userId }) }, t.saveAccount)),
+          h('div', { style: { fontSize: 13, color: '#7d8f85' } }, t.loginTitle),
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+            h('input', { value: username, placeholder: t.username, autoComplete: 'off',
+              style: { ...inputStyle, padding: '7px 12px', fontSize: 13, flex: 1 },
+              onChange: (e) => setUsername(e.target.value) }),
+            h('input', { type: 'password', value: password, placeholder: t.password, autoComplete: 'off',
+              style: { ...inputStyle, padding: '7px 12px', fontSize: 13, flex: 1 },
+              onChange: (e) => setPassword(e.target.value) }),
+            h('button', { style: { ...btnGhost, padding: '7px 14px', fontSize: 13 },
+              disabled: busy || !username.trim() || !password,
+              onClick: () => post('/dsh-relay-keeper/login', { id: site.id, username, password }) }, t.login)),
+          error ? h('div', { style: { color: '#dc2626', fontSize: 13 } }, error) : null) : null)
+    }
+
+    function ImportPanel() {
+      const [content, setContent] = React.useState('')
+      const [password, setPassword] = React.useState('')
+      const [preview, setPreview] = React.useState(null)
+      const [selected, setSelected] = React.useState({})
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState('')
+      const [report, setReport] = React.useState(null)
+      const onFile = (e) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        file.text().then(setContent).catch(() => setError('read failed'))
+      }
+      const runPreview = () => {
+        setBusy(true); setError(''); setReport(null)
+        api('/dsh-relay-keeper/import/preview', {
+          method: 'POST', body: JSON.stringify({ content, password: password || undefined }),
+        }).then((next) => {
+          setPreview(next)
+          const sel = {}
+          for (const entry of next.entries) sel[entry.index] = !entry.duplicate
+          setSelected(sel)
+        }).catch((err) => setError(err.message)).finally(() => setBusy(false))
+      }
+      const runConfirm = () => {
+        setBusy(true); setError('')
+        const indexes = Object.entries(selected).filter(([, v]) => v).map(([k]) => Number(k))
+        api('/dsh-relay-keeper/import/confirm', {
+          method: 'POST', body: JSON.stringify({ importId: preview.importId, indexes }),
+        }).then((next) => {
+          state = next; emit(); setReport(next.report); setPreview(null); setContent(''); setPassword('')
+        }).catch((err) => setError(err.message)).finally(() => setBusy(false))
+      }
+      return h('div', { style: card },
+        h('h3', { style: { margin: '0 0 6px', fontSize: 18 } }, t.importTitle),
+        h('div', { style: { fontSize: 13, color: '#7d8f85', marginBottom: 12 } }, t.importHint),
+        h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
+          h('input', { type: 'file', accept: '.json,application/json', onChange: onFile }),
+          h('input', { type: 'password', autoComplete: 'off', value: password, placeholder: t.importPassword,
+            style: { ...inputStyle, width: 220, padding: '8px 12px', fontSize: 13 },
+            onChange: (e) => setPassword(e.target.value) }),
+          h('button', { style: btnPrimary, disabled: busy || !content.trim(), onClick: runPreview }, t.importPreview)),
+        h('textarea', { value: content, rows: 3, placeholder: '{ "version": "4.0", ... }',
+          style: { ...inputStyle, marginTop: 10, fontFamily: 'ui-monospace, monospace', fontSize: 12 },
+          onChange: (e) => setContent(e.target.value) }),
+        error ? h('div', { style: { color: '#dc2626', marginTop: 10, fontSize: 14 } }, error) : null,
+        report ? h('div', { style: { color: '#0a4d32', marginTop: 10, fontSize: 14 } },
+          `✓ ${report.imported} · skip ${report.skipped}`,
+          (report.warnings ?? []).map((w, i) => h('div', { key: i, style: { color: '#92600a' } }, w))) : null,
+        preview ? h('div', { style: { marginTop: 14 } },
+          (preview.warnings ?? []).map((w, i) =>
+            h('div', { key: `w${i}`, style: { color: '#92600a', fontSize: 13 } }, w)),
+          preview.entries.map((entry) => h('label', {
+            key: entry.index,
+            style: { display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', borderTop: '1px solid #eef3f0', fontSize: 14 },
+          },
+          h('input', { type: 'checkbox', checked: selected[entry.index] === true,
+            onChange: (e) => setSelected((s) => ({ ...s, [entry.index]: e.target.checked })) }),
+          h('b', null, entry.name),
+          h('span', { style: { color: '#7d8f85' } }, entry.origin),
+          h('span', { style: { color: '#5c6f63' } }, entry.panelHint ?? entry.siteTypeRaw ?? ''),
+          entry.hasAccessToken ? h('span', null, '🔑') : null,
+          entry.hasApiKey ? h('span', null, 'sk-') : null,
+          entry.duplicate ? h('span', { style: { color: '#92600a' } }, 'duplicate') : null)),
+          h('button', { style: { ...btnPrimary, marginTop: 12 }, disabled: busy, onClick: runConfirm },
+            t.importConfirm)) : null)
+    }
+
+    function TrendChart({ byDay }) {
+      const days = byDay ?? []
+      if (!days.length) return null
+      const max = Math.max(1, ...days.map((d) => d.total ?? 0))
+      const W = 700; const H = 180; const bw = W / days.length
+      const seg = (x, yBase, value, color) => {
+        const height = (value / max) * (H - 30)
+        return h('rect', { x: x + 3, y: yBase - height, width: bw - 6, height, fill: color, rx: 2 })
+      }
+      return h('div', { style: card },
+        h('h3', { style: { marginTop: 0 } }, t.trend14),
+        h('svg', { viewBox: `0 0 ${W} ${H}`, style: { width: '100%', display: 'block' } },
+          days.map((d, i) => {
+            const x = i * bw
+            let y = H - 22
+            const parts = []
+            for (const [value, color] of [[d.cacheRead ?? 0, '#7fe3b6'], [d.input ?? 0, '#0dbd7a'], [d.output ?? 0, '#f5a623']]) {
+              if (value > 0) { parts.push(seg(x, y, value, color)); y -= (value / max) * (H - 30) }
+            }
+            return h('g', { key: d.date },
+              h('title', null, `${d.date} · ${fmtTokens(d.total)}`),
+              parts,
+              h('text', { x: x + bw / 2, y: H - 6, fontSize: 10, fill: '#93a69a', textAnchor: 'middle' },
+                d.date.slice(5)))
+          })),
+        h('div', { style: { display: 'flex', gap: 16, fontSize: 13, color: '#7d8f85' } },
+          h('span', null, '■ ', t.cache), h('span', null, '■ ', t.input), h('span', null, '■ ', t.output)))
+    }
+
+    function KpiRow({ sites }) {
+      const { usage: u } = useStore()
+      React.useEffect(() => { if (!usage) void loadUsage() }, [])
+      const byCurrency = {}
+      let alerts = 0
+      for (const site of sites) {
+        const b = site.status?.balance
+        if (b && Number.isFinite(b.amount)) byCurrency[b.currency] = (byCurrency[b.currency] ?? 0) + b.amount
+        if (['low', 'critical', 'exhausted'].includes(site.status?.level)) alerts += 1
+      }
+      const balanceText = Object.entries(byCurrency)
+        .map(([cur, amount]) => fmtMoney(amount, cur)).join(' + ') || '—'
+      const kpi = (label, value, sub) => h('div', { style: { ...card, padding: '14px 18px' } },
+        h('div', { style: { fontSize: 13, color: '#7d8f85', fontWeight: 700 } }, label),
+        h('div', { style: { fontSize: 28, fontWeight: 800, margin: '2px 0' } }, value),
+        h('div', { style: { fontSize: 13, color: '#7d8f85' } }, sub))
+      return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 } },
+        kpi(t.totalBalance, balanceText, `${sites.length} sites`),
+        kpi(t.todayTokens, u ? fmtTokens(u.today.total) : '—',
+          u ? `${t.calls} ${u.today.calls}` : ''),
+        kpi(t.monthTokens, u?.month ? fmtTokens(u.month.total) : '—',
+          u?.month ? `${t.calls} ${u.month.calls}` : ''),
+        kpi(t.cacheHit, u?.today.cacheHitRate !== undefined ? `${Math.round(u.today.cacheHitRate * 100)}%` : '—',
+          `${t.alertSites} ${alerts}`))
+    }
+
     function SiteCard({ site }) {
       const status = site.status ?? { level: 'unknown', windows: [] }
       const style = LEVEL_STYLE[status.level] ?? LEVEL_STYLE.unknown
-      const tightest = (status.windows ?? [])[0]
+      const tightest = [...(status.windows ?? [])].sort((a, b) => (a.remainingPct ?? 101) - (b.remainingPct ?? 101))[0]
       return h('div', {
         style: { ...card, borderColor: status.level === 'ok' || status.level === 'unknown' ? '#e4ece7' : style.border },
         onClick: () => { currentSiteId = site.id; emit() },
@@ -362,7 +546,14 @@ window.__ModuleLoader__.load({
             }).then((next) => { state = next; emit() }).catch(() => {})
           },
         }, t.remove)),
-      h(KeyRow, { site }))
+      site.daysLeft !== undefined ? h('div', { style: { fontSize: 13, color: '#7d8f85', marginTop: 8 } },
+        `${t.daysLeft} ${site.daysLeft} ${t.days}`) : null,
+      h(Sparkline, { points: site.history }),
+      (site.snapshot?.announcements ?? []).slice(0, 2).map((a, i) => h('div', {
+        key: i, style: { fontSize: 13, color: '#5c6f63', marginTop: 8, borderLeft: '3px solid #bdeeda', paddingLeft: 10 },
+      }, `${t.announcements}：${a.title ?? a.content ?? ''}`)),
+      h(KeyRow, { site }),
+      h(AccountRow, { site }))
     }
 
     function AddSite() {
@@ -441,36 +632,66 @@ window.__ModuleLoader__.load({
     }
 
     function UsagePage() {
-      const { usage: u } = useStore()
-      React.useEffect(() => { if (!usage) void loadUsage() }, [])
+      const { usage: u, state: s } = useStore()
+      const [budgetInput, setBudgetInput] = React.useState('')
+      React.useEffect(() => { void loadUsage() }, [])
       if (!u) return h('div', { style: card }, t.loading)
       const kpi = (label, value, sub) => h('div', { style: card },
         h('div', { style: { fontSize: 14, color: '#7d8f85', fontWeight: 700 } }, label),
         h('div', { style: { fontSize: 36, fontWeight: 800, margin: '4px 0' } }, value),
         h('div', { style: { fontSize: 14, color: '#7d8f85' } }, sub))
+      const table = (title, rows, keyOf, labelOf) => h('div', { style: card },
+        h('h3', { style: { marginTop: 0 } }, title),
+        h('div', { style: { display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', fontSize: 13, color: '#93a69a', paddingBottom: 6 } },
+          h('span', null, ''), h('span', null, 'Token'), h('span', null, t.calls),
+          h('span', null, t.cacheHit), h('span', null, t.input + '/' + t.output)),
+        rows.map((row) => h('div', {
+          key: keyOf(row),
+          style: { display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', padding: '9px 0', borderTop: '1px solid #eef3f0', fontVariantNumeric: 'tabular-nums' },
+        },
+        h('b', { style: { wordBreak: 'break-all' } }, labelOf(row)),
+        h('span', null, fmtTokens(row.total)),
+        h('span', null, String(row.calls)),
+        h('span', null, row.cacheHitRate !== undefined ? `${Math.round(row.cacheHitRate * 100)}%` : '—'),
+        h('span', null, `${fmtTokens(row.input + row.cacheRead)}/${fmtTokens(row.output)}`))))
+      const siteName = (id) => (s?.sites ?? []).find((x) => x.id === id)?.name ?? id
+      const budget = s?.settings?.budgetMonthlyTokens
+      const monthTotal = u.month?.total ?? 0
+      const budgetPct = budget ? Math.min(100, (monthTotal / budget) * 100) : undefined
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
-        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 } },
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 } },
           kpi(t.todayTokens, fmtTokens(u.today.total),
             `${t.input} ${fmtTokens(u.today.input + u.today.cacheRead)} · ${t.output} ${fmtTokens(u.today.output)}`),
+          kpi(t.monthTokens, u.month ? fmtTokens(u.month.total) : '—',
+            u.month ? `${t.calls} ${u.month.calls}` : ''),
           kpi(t.cacheHit, u.today.cacheHitRate !== undefined ? `${Math.round(u.today.cacheHitRate * 100)}%` : '—',
             `${t.cache} ${fmtTokens(u.today.cacheRead)}`),
-          kpi(t.calls, String(u.today.calls), u.today.missing ? `${u.today.missing} missing usage` : ''),
-          kpi(`${u.rangeDays}d`, fmtTokens(u.range.total), `${u.range.calls} ${t.calls}`)),
+          kpi(t.calls, String(u.today.calls), u.today.missing ? `${u.today.missing} missing usage` : '')),
         h('div', { style: card },
-          h('h3', { style: { marginTop: 0 } }, t.byModel),
-          (u.byModel ?? []).map((row) => h('div', {
-            key: row.model,
-            style: { display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderTop: '1px solid #eef3f0' },
-          },
-          h('b', null, row.model),
-          h('span', null, `${fmtTokens(row.total)} · ${row.calls} ${t.calls}`)))),
+          h('div', { style: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' } },
+            h('b', null, t.budget),
+            budget ? h('span', null, `${fmtTokens(monthTotal)} / ${fmtTokens(budget)} (${budgetPct.toFixed(1)}%)`) : null,
+            h('input', { value: budgetInput, placeholder: t.budgetPh, inputMode: 'numeric',
+              style: { ...inputStyle, width: 220, padding: '7px 12px', fontSize: 13 },
+              onChange: (e) => setBudgetInput(e.target.value) }),
+            h('button', { style: { ...btnGhost, padding: '7px 14px', fontSize: 13 },
+              onClick: () => api('/dsh-relay-keeper/settings', {
+                method: 'POST',
+                body: JSON.stringify({ budgetMonthlyTokens: budgetInput.trim() ? Number(budgetInput) : null }),
+              }).then((next) => { state = next; emit() }).catch(() => {}) }, t.saveKey)),
+          budget ? h('div', { style: { marginTop: 12 } },
+            bar(budgetPct, budgetPct >= 100 ? 'exhausted' : budgetPct >= 80 ? 'low' : 'ok')) : null),
+        h(TrendChart, { byDay: u.byDay }),
+        table(t.byModel, u.byModel ?? [], (r) => r.model, (r) => r.model),
+        table(t.bySite, u.bySite ?? [], (r) => r.siteId, (r) => siteName(r.siteId)),
         h('div', { style: card },
           h('h3', { style: { marginTop: 0 } }, t.sessions),
           (u.bySession ?? []).slice(0, 10).map((row) => h('div', {
             key: row.sessionId,
             style: { display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderTop: '1px solid #eef3f0' },
           },
-          h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: 13 } }, String(row.sessionId).slice(0, 18)),
+          h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: 13 } },
+            `${String(row.sessionId).slice(0, 18)}${row.model ? ` · ${row.model}` : ''}`),
           h('span', null, fmtTokens(row.total))))))
     }
 
@@ -541,11 +762,13 @@ window.__ModuleLoader__.load({
               .then((next) => { state = next; emit() }).catch(() => {}),
           }, t.refresh)),
         tab === 'overview' ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
+          h(KpiRow, { sites: s.sites }),
           s.sites.length
             ? h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 14 } },
               s.sites.map((site) => h(SiteCard, { key: site.id, site })))
             : h('div', { style: card }, t.noSites),
-          h(AddSite)) : null,
+          h(AddSite),
+          h(ImportPanel)) : null,
         tab === 'usage' ? h(UsagePage) : null,
         tab === 'diagnostics' ? h(Diagnostics) : null)
     }

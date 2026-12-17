@@ -6,6 +6,7 @@ import { classifyProbe, probeSite } from '../lib/detect.js'
 import { windowVerdict, balanceVerdict, computeStatus } from '../lib/status.js'
 import { parseOneApiTokenUsage, parseSub2Usage, parseOneApiPricing, refreshSite } from '../lib/adapters.js'
 import { aggregateUsage } from '../lib/usage.js'
+import { credentialSegment, credentialSegments, legacyCredentialSegment } from '../lib/credentials.js'
 
 // ---------- SSRF ----------
 test('classifyIp refuses non-public ranges', () => {
@@ -181,6 +182,25 @@ test('parse One API token usage with unit conversion', () => {
   assert.equal(parsed.windows[0].remaining, 98)
   assert.equal(parsed.windows[0].limit, 100)
   assert.equal(parsed.balance.amount, 98)
+  assert.equal(parsed.balance.currency, 'credits') // no display type known
+})
+
+test('One API balance currency follows quota_display_type', () => {
+  const body = {
+    code: true,
+    data: {
+      total_granted: 500000, total_used: 0, total_available: 500000, unlimited_quota: false,
+      user_quota: { total_available: 2590000 },
+    },
+  }
+  const usd = parseOneApiTokenUsage(body, 500000, 'USD')
+  assert.equal(usd.balance.amount, 5.18)
+  assert.equal(usd.balance.currency, 'USD')
+  assert.equal(usd.windows[0].unit, 'USD')
+  assert.equal(parseOneApiTokenUsage(body, 500000, 'CNY').balance.currency, 'CNY')
+  // TOKENS/CUSTOM/unknown display types must not invent a currency.
+  assert.equal(parseOneApiTokenUsage(body, 500000, 'TOKENS').balance.currency, 'credits')
+  assert.equal(parseOneApiTokenUsage(body, 500000, 'CUSTOM').balance.currency, 'credits')
 })
 
 test('parse Sub2API usage shapes', () => {
@@ -237,10 +257,11 @@ test('probe + refresh against fake New API panel (local exception)', async () =>
     assert.equal(detected.panel, 'new-api')
     const site = {
       origin, panel: detected.panel, family: detected.family,
-      quotaPerUnit: detected.quotaPerUnit, allowLocal: true, checkinEnabled: true,
+      quotaPerUnit: detected.quotaPerUnit, currency: detected.currency, allowLocal: true, checkinEnabled: true,
     }
     const { snapshot, capabilities } = await refreshSite(site, 'sk-test')
     assert.equal(snapshot.balance.amount, 2)
+    assert.equal(snapshot.balance.currency, 'USD')
     assert.equal(capabilities.balance, 'supported')
     assert.equal(capabilities.models, 'supported')
     const status = computeStatus(snapshot)
@@ -313,12 +334,26 @@ test('recordFromEvent reads the real dsh 0.3.0-rc.2 event shape', async () => {
   assert.equal(recordFromEvent('sess-1', { type: 'user/message', seq: 1, time: at, data: {} }), null)
 })
 
-test('site ids are valid credentialKey segments', async () => {
-  // credentialKey(scope, id) requires lowercase hyphenated segments;
-  // store ids are randomUUID()s, which satisfy that grammar.
+test('credential segments satisfy credentialKey grammar for any site id', async () => {
+  // credentialKey(scope, segment) requires /^[a-z][a-z0-9-]*$/ — the
+  // segment must start with a letter. Raw randomUUID() site ids break
+  // that whenever the UUID starts with a digit (the 0.1.0 bug), so
+  // records are addressed under a 'site-' prefixed segment instead.
+  const grammar = /^[a-z][a-z0-9-]*$/
+  const digitUuid = '1c4cb890-dbb6-416a-babf-4be42e7b553e'
+  assert.doesNotMatch(digitUuid, grammar)
+  assert.equal(credentialSegment(digitUuid), `site-${digitUuid}`)
+  assert.match(credentialSegment(digitUuid), grammar)
+  // No legacy record can exist for a digit-leading id: it never saved.
+  assert.equal(legacyCredentialSegment(digitUuid), undefined)
+  assert.deepEqual(credentialSegments(digitUuid), [`site-${digitUuid}`])
+  // Letter-leading ids may have a pre-0.1.1 raw-id record: read/delete
+  // must still cover it, after the new prefixed address.
+  const letterUuid = 'a1b2c3d4-1234-4abc-8def-0123456789ab'
+  assert.deepEqual(credentialSegments(letterUuid), [`site-${letterUuid}`, letterUuid])
   const { randomUUID } = await import('node:crypto')
-  for (let i = 0; i < 20; i += 1) {
-    assert.match(randomUUID(), /^[a-z0-9]+(-[a-z0-9]+)*$/)
+  for (let i = 0; i < 50; i += 1) {
+    assert.match(credentialSegment(randomUUID()), grammar)
   }
-  assert.match('dsh-relay-keeper', /^[a-z0-9]+(-[a-z0-9]+)*$/)
+  assert.match('dsh-relay-keeper', grammar)
 })
