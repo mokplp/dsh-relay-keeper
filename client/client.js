@@ -548,6 +548,8 @@ window.__ModuleLoader__.load({
         }, t.remove)),
       site.daysLeft !== undefined ? h('div', { style: { fontSize: 13, color: '#7d8f85', marginTop: 8 } },
         `${t.daysLeft} ${site.daysLeft} ${t.days}`) : null,
+      site.snapshot?.lastError && !status.balance
+        ? h('div', { style: { fontSize: 13, color: '#b45309', marginTop: 8 } }, site.snapshot.lastError) : null,
       h(Sparkline, { points: site.history }),
       (site.snapshot?.announcements ?? []).slice(0, 2).map((a, i) => h('div', {
         key: i, style: { fontSize: 13, color: '#5c6f63', marginTop: 8, borderLeft: '3px solid #bdeeda', paddingLeft: 10 },

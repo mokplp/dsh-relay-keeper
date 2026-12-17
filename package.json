@@ -1,6 +1,6 @@
 {
   "name": "dsh-relay-keeper",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "displayName": "中转站管家 Relay Keeper",
   "description": "Multi-panel AI relay-site manager for DeepSeek Harness: auto-detect New API / One API / Veloera / OneHub / DoneHub / Sub2API / AnyRouter / VoAPI / Super-API panels, balance capsule, quota windows, check-in status and local token ledger. Zero inference-token cost.",
   "license": "MIT",

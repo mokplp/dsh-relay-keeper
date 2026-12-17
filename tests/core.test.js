@@ -271,6 +271,51 @@ test('probe + refresh against fake New API panel (local exception)', async () =>
   }
 })
 
+test('Sub2API /v1/usage unsupported_endpoint 404 marks balance unsupported with hint', async () => {
+  // Shape seen live on jarvisai.to (customized Sub2API): inference-only,
+  // key usage endpoint disabled with an explicit error code.
+  const { server, origin } = await fakePanel((req, res) => {
+    res.setHeader('content-type', 'application/json')
+    if (req.url === '/v1/usage') {
+      res.statusCode = 404
+      return res.end(JSON.stringify({
+        error: {
+          message: 'This service only supports Codex CLI, Claude Code and Gemini CLI.',
+          type: 'invalid_request_error',
+          code: 'unsupported_endpoint',
+        },
+      }))
+    }
+    res.statusCode = 404
+    return res.end('{}')
+  })
+  try {
+    const site = { origin, panel: 'sub2api', family: 'sub2api', allowLocal: true }
+    const { capabilities, errors } = await refreshSite(site, 'sk-test')
+    assert.equal(capabilities.balance, 'unsupported')
+    assert.equal(capabilities.quotaWindows, 'unsupported')
+    assert.equal(errors[0].error, '该站不支持 Key 查额度，请用账号登录')
+  } finally {
+    server.close()
+  }
+})
+
+test('Sub2API plain 404 on /v1/usage stays unknown, not unsupported', async () => {
+  const { server, origin } = await fakePanel((req, res) => {
+    res.setHeader('content-type', 'application/json')
+    res.statusCode = 404
+    return res.end(JSON.stringify({ error: { message: 'not found', code: 'not_found' } }))
+  })
+  try {
+    const site = { origin, panel: 'sub2api', family: 'sub2api', allowLocal: true }
+    const { capabilities, errors } = await refreshSite(site, 'sk-test')
+    assert.equal(capabilities.balance, 'unknown')
+    assert.equal(errors[0].error, 'HTTP 404')
+  } finally {
+    server.close()
+  }
+})
+
 test('safeFetch refuses loopback without local exception', async () => {
   const { server, origin } = await fakePanel((req, res) => res.end('{}'))
   try {
