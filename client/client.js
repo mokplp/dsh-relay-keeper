@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       manualPanel: '手动改判面板', autoPanel: '自动识别结果',
       capsule: '显示余额胶囊', apiKey: '推理 Key（可空，存 dsh 凭据库）',
       keySaved: 'Key 已存凭据库', keyNone: '未存 Key', saveKey: '存 Key', clearKey: '清除',
-      sessionUsage: '本会话', matched: '当前模型所在站', monthTokens: '本月 Token', trend14: '近 14 天趋势', bySite: '按站点', budget: '本月 Token 预算', budgetPh: '预算（Token，空=不限）', daysLeft: '约可撑', days: '天', importTitle: '导入 All API Hub 备份', importHint: '选择备份 JSON 或粘贴内容，导入前预览，密钥只进凭据库', importPreview: '预览导入', importConfirm: '确认导入所选', importPassword: '加密备份密码（如有）', accountToken: '系统访问令牌', accountUserId: '用户 ID', saveAccount: '存账号令牌', accountSaved: '账号已连接', loginTitle: '账号密码登录（密码不保存）', username: '用户名/邮箱', password: '密码', login: '登录并保存会话', clearAccount: '断开账号', announcements: '公告', alertSites: '告警站点',
+      sessionUsage: '本会话', matched: '当前模型所在站', monthTokens: '本月 Token', trend14: '近 14 天趋势', bySite: '按站点', budget: '本月 Token 预算', budgetPh: '预算（Token，空=不限）', daysLeft: '约可撑', days: '天', importTitle: '导入 All API Hub 备份', importHint: '选择备份 JSON 或粘贴内容，导入前预览，密钥只进凭据库', importPreview: '预览导入', importConfirm: '确认导入所选', importPassword: '加密备份密码（如有）', accountToken: '系统访问令牌', accountUserId: '用户 ID', saveAccount: '存账号令牌', accountSaved: '账号已连接', loginTitle: '账号密码登录（密码不保存）', username: '用户名/邮箱', password: '密码', login: '登录并保存会话', clearAccount: '断开账号', announcements: '公告', alertSites: '告警站点', accountOptional: '账号登录（可选，Key 查不到余额时用）', accountHint: '系统访问令牌和账号密码二选一，也可与推理 Key 同时填；密码只换会话令牌，不保存', accountFailed: '站点已保存，但账号连接失败：',
     } : {
       nav: 'Relay Keeper', title: 'Relay Keeper', sub: 'Panel auto-detection · balances · token ledger',
       add: 'Add site', urlPh: 'Paste any URL: panel / login / usage / inference',
@@ -60,7 +60,7 @@ window.__ModuleLoader__.load({
       manualPanel: 'Override panel', autoPanel: 'Auto-detected',
       capsule: 'Show balance capsule', apiKey: 'Inference key (optional, stored in dsh credentials)',
       keySaved: 'Key stored', keyNone: 'No key stored', saveKey: 'Save key', clearKey: 'Clear',
-      sessionUsage: 'This session', matched: 'Current model site', monthTokens: 'Tokens this month', trend14: 'Last 14 days', bySite: 'By site', budget: 'Monthly token budget', budgetPh: 'Budget (tokens, empty = none)', daysLeft: '~', days: 'days left', importTitle: 'Import All API Hub backup', importHint: 'Pick the backup JSON or paste it; preview first, secrets go to the credential store', importPreview: 'Preview import', importConfirm: 'Import selected', importPassword: 'Backup password (if encrypted)', accountToken: 'System access token', accountUserId: 'User ID', saveAccount: 'Save account token', accountSaved: 'Account connected', loginTitle: 'Password login (password never stored)', username: 'Username / email', password: 'Password', login: 'Log in & save session', clearAccount: 'Disconnect account', announcements: 'Announcements', alertSites: 'Sites needing attention',
+      sessionUsage: 'This session', matched: 'Current model site', monthTokens: 'Tokens this month', trend14: 'Last 14 days', bySite: 'By site', budget: 'Monthly token budget', budgetPh: 'Budget (tokens, empty = none)', daysLeft: '~', days: 'days left', importTitle: 'Import All API Hub backup', importHint: 'Pick the backup JSON or paste it; preview first, secrets go to the credential store', importPreview: 'Preview import', importConfirm: 'Import selected', importPassword: 'Backup password (if encrypted)', accountToken: 'System access token', accountUserId: 'User ID', saveAccount: 'Save account token', accountSaved: 'Account connected', loginTitle: 'Password login (password never stored)', username: 'Username / email', password: 'Password', login: 'Log in & save session', clearAccount: 'Disconnect account', announcements: 'Announcements', alertSites: 'Sites needing attention', accountOptional: 'Account login (optional, when the key cannot read balance)', accountHint: 'Access token OR username/password; either can combine with the inference key. Password is exchanged for a session token and never stored', accountFailed: 'Site saved, but account connection failed: ',
     }
 
     const api = (path, init = {}) => fetch(path, {
@@ -563,7 +563,7 @@ window.__ModuleLoader__.load({
       const [detected, setDetected] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState('')
-      const [form, setForm] = React.useState({ name: '', providerRoute: '', credentialRef: '', allowLocal: false, panelOverride: '', apiKey: '' })
+      const [form, setForm] = React.useState({ name: '', providerRoute: '', credentialRef: '', allowLocal: false, panelOverride: '', apiKey: '', accountToken: '', accountUserId: '', username: '', accountPassword: '' })
       const runDetect = () => {
         setBusy(true); setError('')
         api('/dsh-relay-keeper/detect', {
@@ -572,23 +572,32 @@ window.__ModuleLoader__.load({
       }
       const save = () => {
         setBusy(true); setError('')
-        const { apiKey, ...rest } = form
+        const { apiKey, accountToken, accountUserId, username, accountPassword, ...rest } = form
         api('/dsh-relay-keeper/sites', {
           method: 'POST', body: JSON.stringify({ url, ...rest }),
         }).then(async (next) => {
           state = next; emit()
-          // Key goes straight to the dsh credential store, keyed by site id.
-          if (apiKey.trim() && detected?.origin) {
-            const site = next.sites.find((s) => s.origin === detected.origin)
-            if (site) {
-              state = await api('/dsh-relay-keeper/credential', {
-                method: 'POST', body: JSON.stringify({ id: site.id, key: apiKey }),
-              })
-              emit()
+          const site = detected?.origin ? next.sites.find((s) => s.origin === detected.origin) : null
+          const failures = []
+          if (site) {
+            // Secrets go straight to the dsh credential store, keyed by site id.
+            // Account login is available right here in the add form, not only
+            // on the saved site card. Password is exchanged host-side for a
+            // session token and never persisted.
+            const steps = []
+            if (apiKey.trim()) steps.push(['/dsh-relay-keeper/credential', { id: site.id, key: apiKey }])
+            if (accountToken.trim()) steps.push(['/dsh-relay-keeper/account', { id: site.id, token: accountToken, userId: accountUserId }])
+            else if (username.trim() && accountPassword) steps.push(['/dsh-relay-keeper/login', { id: site.id, username, password: accountPassword }])
+            for (const [path, body] of steps) {
+              try {
+                state = await api(path, { method: 'POST', body: JSON.stringify(body) })
+                emit()
+              } catch (err) { failures.push(err.message) }
             }
           }
-          setForm((f) => ({ ...f, apiKey: '' }))
+          setForm((f) => ({ ...f, apiKey: '', accountToken: '', accountPassword: '' }))
           setDetected(null); setUrl('')
+          if (failures.length) setError(t.accountFailed + failures.join('; '))
         }).catch((err) => setError(err.message)).finally(() => setBusy(false))
       }
       const set = (key) => (e) => setForm((f) => ({
@@ -597,7 +606,17 @@ window.__ModuleLoader__.load({
       return h('div', { style: card },
         h('h3', { style: { margin: '0 0 14px', fontSize: 18 } }, t.add),
         h('div', { style: { display: 'flex', gap: 10 } },
-          h('input', { style: inputStyle, value: url, placeholder: t.urlPh, onChange: (e) => setUrl(e.target.value) }),
+          h('input', { style: inputStyle, value: url, placeholder: t.urlPh, onChange: (e) => {
+            const v = e.target.value; setUrl(v)
+            // Public sites must never carry the local/LAN exception: if the
+            // typed host is not loopback/private, force the box unchecked.
+            try {
+              const host = new URL(v.includes('://') ? v : `https://${v}`).hostname
+              const local = host === 'localhost' || host.endsWith('.local') ||
+                /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|\[::1\])/.test(host)
+              if (!local) setForm((f) => (f.allowLocal ? { ...f, allowLocal: false } : f))
+            } catch { /* incomplete URL */ }
+          } }),
           h('button', { style: btnPrimary, disabled: busy || !url, onClick: runDetect },
             busy ? t.detecting : t.detect)),
         h('label', { style: { display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, fontSize: 14 } },
@@ -630,6 +649,14 @@ window.__ModuleLoader__.load({
             h('option', { value: '' }, `${t.autoPanel}（${detected.panelLabel}）`),
             Object.entries(state?.panels ?? {}).map(([id, meta]) =>
               h('option', { key: id, value: id }, `${t.manualPanel}：${meta.label}`)))),
+        h('div', { style: { marginTop: 16, borderTop: '1px solid #d8efe2', paddingTop: 14 } },
+          h('div', { style: { fontWeight: 800, fontSize: 15 } }, t.accountOptional),
+          h('div', { style: { fontSize: 13, color: '#5c6f63', margin: '4px 0 10px' } }, t.accountHint),
+          h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 } },
+            h('input', { style: inputStyle, type: 'password', autoComplete: 'off', placeholder: t.accountToken, value: form.accountToken, onChange: set('accountToken') }),
+            h('input', { style: inputStyle, placeholder: t.accountUserId, value: form.accountUserId, onChange: set('accountUserId') }),
+            h('input', { style: inputStyle, autoComplete: 'off', placeholder: t.username, value: form.username, onChange: set('username') }),
+            h('input', { style: inputStyle, type: 'password', autoComplete: 'off', placeholder: t.password, value: form.accountPassword, onChange: set('accountPassword') }))),
         h('button', { style: { ...btnPrimary, width: '100%', marginTop: 14, padding: 13 }, disabled: busy, onClick: save }, t.save)) : null)
     }
 
