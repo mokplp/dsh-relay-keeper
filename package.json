@@ -1,6 +1,6 @@
 {
   "name": "dsh-relay-keeper",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "displayName": "中转站管家 Relay Keeper",
   "description": "Multi-panel AI relay-site manager for DeepSeek Harness: auto-detect New API / One API / Veloera / OneHub / DoneHub / Sub2API / AnyRouter / VoAPI / Super-API panels, balance capsule, quota windows, check-in status and local token ledger. Zero inference-token cost.",
   "license": "MIT",
@@ -39,7 +39,7 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check lib/index.js && node --check lib/ssrf.js && node --check lib/detect.js && node --check lib/adapters.js && node --check lib/account.js && node --check lib/import.js && node --check lib/status.js && node --check lib/store.js && node --check lib/usage.js && node --check lib/credentials.js && node --check client/client.js && node --test tests/*.test.js"
+    "check": "node --check lib/index.js && node --check lib/ssrf.js && node --check lib/detect.js && node --check lib/adapters.js && node --check lib/account.js && node --check lib/import.js && node --check lib/status.js && node --check lib/store.js && node --check lib/usage.js && node --check lib/credentials.js && node --check lib/pricing.js && node --check client/client.js && node --test tests/*.test.js"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",

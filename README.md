@@ -1,6 +1,7 @@
 # 中转站管家 Relay Keeper (dsh-relay-keeper)
 
-> **0.2.2**：已发布到 npm（`dsh-relay-keeper`），插件市场收录中。
+> **0.3.0**：UI 彻底重构（可爱风），胶囊可点开切换模型并看单价/本轮/今日花费，
+> 计费页按模型排行今日花费。npm 发布与插件市场收录进行中。
 > 九种面板尚未全部真实验证（New API、Sub2API 识别与余额经真实站点
 > 验证，其余为夹具/文档级，能力矩阵逐项标注，不误报）。
 > 验证状态见 [docs/verification.md](docs/verification.md)。
